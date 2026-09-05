@@ -1,0 +1,19 @@
+[build]
+  functions = "netlify/functions"
+  publish = "public"
+
+[build.environment]
+  # Node 18+ จำเป็น (มี global fetch) — pin ไว้ที่ 20 กันพลาด
+  NODE_VERSION = "20"
+
+# ทางลัด: เรียก /api/chat แทน /.netlify/functions/chat ก็ได้
+[[redirects]]
+  from = "/api/chat"
+  to = "/.netlify/functions/chat"
+  status = 200
+
+# แบบประเมินความพึงพอใจ (เก็บคำตอบ + สรุปผล + CSV)
+[[redirects]]
+  from = "/api/survey"
+  to = "/.netlify/functions/survey"
+  status = 200

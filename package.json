@@ -1,0 +1,8 @@
+{
+  "name": "md-ai-proxy",
+  "private": true,
+  "description": "Proxy functions ของเว็บรัฐไทยก้าวหน้า (AI chat + แบบประเมินความพึงพอใจ)",
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}
