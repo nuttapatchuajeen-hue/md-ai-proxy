@@ -11,17 +11,31 @@
 
 const MODEL_CONFIGS = {
   // ── Google Gemini ──
-  "gemini-2.0-flash": {
-    name: "Gemini 2.0 Flash",
+  "gemini-flash-latest": {
+    name: "Gemini Flash (Latest)",
     provider: "gemini",
-    targetModel: "gemini-2.0-flash",
+    targetModel: "gemini-flash-latest",
+    envKey: "GEMINI_API_KEY",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+  },
+  "gemini-3.6-flash": {
+    name: "Gemini 3.6 Flash",
+    provider: "gemini",
+    targetModel: "gemini-3.6-flash",
+    envKey: "GEMINI_API_KEY",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+  },
+  "gemini-2.0-flash": {
+    name: "Gemini Flash",
+    provider: "gemini",
+    targetModel: "gemini-flash-latest",
     envKey: "GEMINI_API_KEY",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   },
   "gemini-1.5-flash": {
-    name: "Gemini 1.5 Flash",
+    name: "Gemini Flash",
     provider: "gemini",
-    targetModel: "gemini-1.5-flash",
+    targetModel: "gemini-flash-latest",
     envKey: "GEMINI_API_KEY",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   },
@@ -160,6 +174,9 @@ exports.handler = async (event) => {
 
   // ดึง API Key ตามค่าย
   let apiKey = process.env[cfg.envKey];
+  if (cfg.envKey === "GEMINI_API_KEY" && !apiKey) {
+    apiKey = process.env.GeminiAPIKey2 || process.env.GEMINI_API_KEY_2 || "";
+  }
 
   // ถ้าไม่มี Key โดยตรง ลองดูว่ามี OpenRouter Key หรือไม่ (fallback)
   let useOpenRouter = false;
