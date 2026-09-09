@@ -165,16 +165,18 @@ exports.handler = async (event) => {
   if (!Array.isArray(messages) || messages.length === 0)
     return json(400, cors, { error: "ต้องส่ง messages เป็น array" });
 
-  // เลือกรุ่นโมเดล (Default: Gemini 2.0 Flash หรือ ThaiLLM)
+  // เลือกรุ่นโมเดล (Default: ThaiLLM)
   let requestedModel = String(body.model || "").trim().toLowerCase();
   let cfg = MODEL_CONFIGS[requestedModel];
 
   if (!cfg) {
     // ถ้าไม่ระบุ หรือระบุไม่ตรง ให้เลือกรุ่นที่มี Key พร้อมก่อน
-    if (process.env.GEMINI_API_KEY) {
-      cfg = MODEL_CONFIGS["gemini-2.0-flash"];
-    } else if (process.env.THAILLM_API_KEY) {
+    // ⚠️ ThaiLLM ต้องมาก่อน Gemini เสมอ — ตัวเลือก "อัตโนมัติ" ในวิดเจ็ตแชต
+    //    ต้องได้ ThaiLLM แม้ตั้ง GEMINI_API_KEY แล้วก็ตาม (ผู้ใช้กำหนดไว้)
+    if (process.env.THAILLM_API_KEY) {
       cfg = MODEL_CONFIGS["openthaigpt-thaillm-8b-instruct-v7.2"];
+    } else if (process.env.GEMINI_API_KEY) {
+      cfg = MODEL_CONFIGS["gemini-2.0-flash"];
     } else if (process.env.OPENAI_API_KEY) {
       cfg = MODEL_CONFIGS["gpt-4o-mini"];
     } else if (process.env.DEEPSEEK_API_KEY) {
@@ -182,7 +184,7 @@ exports.handler = async (event) => {
     } else if (process.env.ANTHROPIC_API_KEY) {
       cfg = MODEL_CONFIGS["claude-3-5-haiku-20241022"];
     } else {
-      cfg = MODEL_CONFIGS["gemini-2.0-flash"];
+      cfg = MODEL_CONFIGS["openthaigpt-thaillm-8b-instruct-v7.2"];
     }
   }
 
