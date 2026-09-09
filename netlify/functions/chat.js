@@ -129,6 +129,20 @@ const SYSTEM_PROMPT = `คุณคือ "ผู้ช่วย AI ข้อม
 ■ รัฐสภา: ส.ส. 500 + สมาชิกวุฒิสภา (สว.) 200 = ประชุมร่วมกัน 700 คน · ประธานสภาผู้แทนราษฎร (= ประธานรัฐสภา): โสภณ ซารัมย์ (ภูมิใจไทย) · รองประธานสภาฯ คนที่ 1: มัลลิกา จิระพันธุ์วาณิช · คนที่ 2: เลิศศักดิ์ พัฒนชัยกุล · ประธานวุฒิสภา (= รองประธานรัฐสภา): มงคล สุระสัจจะ
 ■ หน้าในเว็บนี้: หน้าหลัก + เกี่ยวกับเรา · โครงสร้างรัฐไทย (แผนผังกระทรวง-กรม) · เลือกตั้ง (รายเขต, บัญชีรายชื่อ, คะแนนพรรค + เพลงประจำพรรค, ผังที่นั่งรัฐสภา) · ทำเนียบคณะรัฐมนตรี · สถิติข้อมูลรัฐ (จาก data.go.th และ World Bank) · แบบประเมินความพึงพอใจเว็บไซต์ (หน้า "แบบประเมิน" — เชิญผู้ใช้ร่วมตอบได้) · ผู้จัดทำเว็บ: ณัฐภัทร ช่วยจีน (Master Nook)`;
 
+// หาคีย์ Gemini จาก env โดยไม่สนตัวพิมพ์ใหญ่-เล็ก ขีดล่าง ขีดกลาง หรือเลขต่อท้าย
+// ชื่อบนไซต์ถูกตั้งมาหลายแบบแล้ว (GeminiAPIKey2 / Gemini_API_Key_2 / GEMINI_API_KEY2)
+// และ Netlify secret อ่านค่าคืนไม่ได้ → เปลี่ยนชื่อทีนึงคือต้องสร้างคีย์ใหม่ทุกครั้ง
+// จึงให้ฝั่งโค้ดยอมรับทุกสะกดแทน ตั้งชื่อยังไงก็ใช้ได้
+function findGeminiKey() {
+  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY;
+  for (const name of Object.keys(process.env)) {
+    // ตัดทุกอย่างที่ไม่ใช่ a-z ทิ้ง: "GEMINI_API_KEY2" -> "geminiapikey"
+    if (name.toLowerCase().replace(/[^a-z]/g, "") !== "geminiapikey") continue;
+    if (process.env[name]) return process.env[name];
+  }
+  return "";
+}
+
 // อนุญาตเฉพาะเว็บของเรา (กันเว็บอื่นยืม endpoint ไปใช้ key ของเรา)
 const ALLOWED_ORIGINS = [
   "https://nuttapatchuajeen-hue.github.io",
@@ -175,7 +189,7 @@ exports.handler = async (event) => {
     //    ต้องได้ ThaiLLM แม้ตั้ง GEMINI_API_KEY แล้วก็ตาม (ผู้ใช้กำหนดไว้)
     if (process.env.THAILLM_API_KEY) {
       cfg = MODEL_CONFIGS["openthaigpt-thaillm-8b-instruct-v7.2"];
-    } else if (process.env.GEMINI_API_KEY) {
+    } else if (findGeminiKey()) {
       cfg = MODEL_CONFIGS["gemini-2.0-flash"];
     } else if (process.env.OPENAI_API_KEY) {
       cfg = MODEL_CONFIGS["gpt-4o-mini"];
@@ -190,9 +204,7 @@ exports.handler = async (event) => {
 
   // ดึง API Key ตามค่าย
   let apiKey = process.env[cfg.envKey];
-  if (cfg.envKey === "GEMINI_API_KEY" && !apiKey) {
-    apiKey = process.env.GeminiAPIKey2 || process.env.GEMINI_API_KEY_2 || "";
-  }
+  if (cfg.envKey === "GEMINI_API_KEY" && !apiKey) apiKey = findGeminiKey();
 
   // ถ้าไม่มี Key โดยตรง ลองดูว่ามี OpenRouter Key หรือไม่ (fallback)
   let useOpenRouter = false;
