@@ -48,7 +48,7 @@ Netlify dashboard → **Site configuration → Environment variables → Add a v
 
 | Key                  | บริการ / โมเดล               | คำอธิบาย                                       |
 | -------------------- | ---------------------------- | ---------------------------------------------- |
-| `GEMINI_API_KEY`     | Google Gemini 2.0 / 1.5      | แนะนำเป็นหลัก ตอบเร็วมากและฉลาด               |
+| `GEMINI_API_KEY`     | Google Gemini 2.5 Flash      | แนะนำเป็นหลัก ตอบเร็วมากและฉลาด               |
 | `THAILLM_API_KEY`    | OpenThaiGPT / ThaiLLM 8B     | โมเดลภาษาไทยเฉพาะทางภาครัฐ                    |
 | `OPENAI_API_KEY`     | OpenAI GPT-4o-mini / GPT-4o  | ฉลาดรอบด้าน วิเคราะห์ลึกซึ้ง                   |
 | `DEEPSEEK_API_KEY`   | DeepSeek Chat V3 / Reasoner  | ตรรกะสูง ประหยัดต้นทุน                         |

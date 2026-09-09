@@ -2,7 +2,7 @@
 // Proxy ปลอดภัย: หน้าเว็บ (GitHub Pages) -> ฟังก์ชันนี้ (เติม API key) -> AI Provider
 //
 // API keys ถูกเก็บไว้ใน Netlify Environment Variables เท่านั้น:
-// - GEMINI_API_KEY     (สำหรับ Google Gemini 2.0 Flash / 1.5 Flash)
+// - GEMINI_API_KEY     (สำหรับ Google Gemini 2.5 Flash / Flash Latest)
 // - THAILLM_API_KEY    (สำหรับ OpenThaiGPT / ThaiLLM)
 // - OPENAI_API_KEY     (สำหรับ OpenAI GPT-4o-mini / GPT-4o)
 // - DEEPSEEK_API_KEY   (สำหรับ DeepSeek Chat V3 / Reasoner)
@@ -36,6 +36,20 @@ const MODEL_CONFIGS = {
     name: "Gemini Flash",
     provider: "gemini",
     targetModel: "gemini-flash-latest",
+    envKey: "GEMINI_API_KEY",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+  },
+  "gemini-2.5-flash": {
+    name: "Gemini 2.5 Flash",
+    provider: "gemini",
+    targetModel: "gemini-2.5-flash",
+    envKey: "GEMINI_API_KEY",
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+  },
+  "gemini-2.5-flash-latest": {
+    name: "Gemini 2.5 Flash",
+    provider: "gemini",
+    targetModel: "gemini-2.5-flash",
     envKey: "GEMINI_API_KEY",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   },
