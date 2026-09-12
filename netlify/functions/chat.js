@@ -39,17 +39,20 @@ const MODEL_CONFIGS = {
     envKey: "GEMINI_API_KEY",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   },
+  // Google ปลดระวาง gemini-2.5-flash แล้ว (404 "no longer available to new users"
+  // และแนะนำให้ใช้ models/gemini-3.6-flash แทน) — คงคีย์เดิมไว้แต่ชี้ไป 3.6
+  // เพื่อให้เบราว์เซอร์ที่ยังจำค่าเก่าไว้ใช้งานได้ ไม่เด้ง 404
   "gemini-2.5-flash": {
-    name: "Gemini 2.5 Flash",
+    name: "Gemini 3.6 Flash",
     provider: "gemini",
-    targetModel: "gemini-2.5-flash",
+    targetModel: "gemini-3.6-flash",
     envKey: "GEMINI_API_KEY",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   },
   "gemini-2.5-flash-latest": {
-    name: "Gemini 2.5 Flash",
+    name: "Gemini 3.6 Flash",
     provider: "gemini",
-    targetModel: "gemini-2.5-flash",
+    targetModel: "gemini-3.6-flash",
     envKey: "GEMINI_API_KEY",
     url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
   },
