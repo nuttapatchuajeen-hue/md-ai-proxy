@@ -148,8 +148,10 @@ function findGeminiKey() {
 
 // อนุญาตเฉพาะเว็บของเรา (กันเว็บอื่นยืม endpoint ไปใช้ key ของเรา)
 const ALLOWED_ORIGINS = [
+  "https://thaigovernmentdata.netlify.app",
   "https://nuttapatchuajeen-hue.github.io",
   "https://ratthai-kaona.netlify.app", // เว็บสำรองบน Netlify
+  "http://localhost:3333", // localhost serve.js
   "http://localhost:8888", // ไว้ทดสอบในเครื่อง (จะลบออกก็ได้)
   "http://localhost:8123", // preview server ของ Claude (.claude/serve.js)
 ];
