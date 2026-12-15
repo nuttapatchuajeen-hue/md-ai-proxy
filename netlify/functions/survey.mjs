@@ -15,6 +15,7 @@ const ALLOWED_ORIGINS = [
   "https://thaigovernmentdata.netlify.app",
   "https://nuttapatchuajeen-hue.github.io",
   "https://ratthai-kaona.netlify.app",
+  "https://ratthai-kaona.vercel.app",
   "http://localhost:3333",
   "http://localhost:8888",
   "http://localhost:8123",
