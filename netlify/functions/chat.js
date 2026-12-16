@@ -238,6 +238,13 @@ exports.handler = async (event) => {
   // ใช้ system prompt ของ server เสมอ (ทิ้งของ client) + เก็บประวัติ 12 ข้อความท้ายกัน token บาน
   const history = messages.filter((m) => m && m.role !== "system").slice(-12);
 
+  // ถามว่า "ใครเป็นปลัด/อธิบดี/ผู้ว่าการ ธปท. ฯลฯ" → แนบคำเตือนสั้น ๆ ท้ายคำถามนี้คำถามเดียว
+  // (ไม่ใส่ใน SYSTEM_PROMPT เพราะ ThaiLLM เหลือที่ไม่พอ และคำถามอื่นไม่ต้องเสียโทเคนนี้)
+  const base = siteBase(origin);
+  const lastUserAt = history.map((m) => m.role).lastIndexOf("user");
+  const civil = lastUserAt >= 0 ? civilRoleQuestion(textOf(history[lastUserAt].content)) : null;
+  if (civil) history[lastUserAt] = withHint(history[lastUserAt], OFFICIAL_HINT);
+
   let upstreamMaxTokens = max_tokens;
   if (cfg.provider === "gemini") {
     upstreamMaxTokens = Math.min(max_tokens + 3072, 8192);
@@ -278,7 +285,7 @@ exports.handler = async (event) => {
         throw new Error(raw.error?.message || `Anthropic HTTP ${upstream.status}`);
       }
 
-      const replyText = raw.content?.[0]?.text || "";
+      const replyText = cleanReply(raw.content?.[0]?.text || "", civil, base);
       return json(200, cors, {
         choices: [
           {
@@ -333,10 +340,18 @@ exports.handler = async (event) => {
       });
     }
 
+    // ตรวจคำตอบก่อนส่งกลับ: ลิงก์ที่แต่งเอง + ชื่อข้าราชการที่ไม่มีในข้อมูลอ้างอิง
+    const msg = data?.choices?.[0]?.message;
+    if (msg) {
+      msg.content = cleanReply(msg.content, civil, base);
+      if (typeof msg.reasoning_content === "string")
+        msg.reasoning_content = fixLinks(msg.reasoning_content, base);
+    }
+
     return {
       statusCode: 200,
       headers: { ...cors, "Content-Type": "application/json; charset=utf-8" },
-      body: dataText,
+      body: msg ? JSON.stringify(data) : dataText,
     };
   } catch (err) {
     return json(502, cors, {
@@ -376,6 +391,196 @@ function tokensOf(s) {
   const th = (s.match(/[฀-๿]/g) || []).length;
   const en = (s.match(/[A-Za-z]/g) || []).length;
   return Math.ceil(th * 0.6 + en * 0.35 + (s.length - th - en));
+}
+
+// ── กันโมเดลแต่งลิงก์และแต่งชื่อข้าราชการ (16 ธ.ค. 69) ──
+// วัดจริง ThaiLLM 8B: แต่งลิงก์ปลอม 11/15 คำตอบ (ชี้หน้า "โครงสร้างรัฐไทย" ไป ratchakitcha.soc.go.th ฯลฯ)
+// และตอบชื่อรัฐมนตรีเป็นปลัด/อธิบดี/ผู้ว่าการ ธปท. 12/20 คำตอบ ทั้งที่คำสั่งระบบห้ามไว้แล้ว
+// → ตรวจคำตอบที่นี่แทนการเพิ่มคำสั่งระบบ (ThaiLLM เหลือที่ให้คำสั่งระบบแค่ ~2,000 โทเคน)
+
+const SITE_BASE_GH = "https://nuttapatchuajeen-hue.github.io/ratthai-kaona/";
+const SITE_BASE_VERCEL = "https://ratthai-kaona.vercel.app/";
+const SITE_HOSTS = ALLOWED_ORIGINS.map((o) => new URL(o).host);
+
+// ลิงก์ไปหน้าในเว็บที่ตรงกับโดเมนที่ผู้ใช้เปิดอยู่ (github.io มีโฟลเดอร์ /ratthai-kaona/ นำหน้า)
+function siteBase(origin) {
+  return origin === "https://nuttapatchuajeen-hue.github.io" ? SITE_BASE_GH : SITE_BASE_VERCEL;
+}
+
+// ชื่อหน้าที่โมเดลพูดถึง (ตามรายการ "หน้าในเว็บนี้" ใน SYSTEM_PROMPT) → path จริง · ตัวแรกที่ตรงชนะ
+const SITE_PAGES = [
+  [/ศูนย์ข้อมูลโลก|explore/i, "stats/explore.html", "ศูนย์ข้อมูลโลก"],
+  [/สถิติ|\bstats\b/i, "stats/", "สถิติข้อมูลรัฐ"],
+  [/ทำเนียบ|คณะรัฐมนตรี|ครม\.|cabinet/i, "cabinet/", "ทำเนียบคณะรัฐมนตรี"],
+  [/ผังที่นั่ง|รัฐสภา|parliament/i, "election/parliament.html", "ผังที่นั่งรัฐสภา"],
+  [/บัญชีรายชื่อ|partylist/i, "election/partylist.html", "บัญชีรายชื่อ"],
+  [/คะแนนพรรค|standings/i, "election/standings.html", "คะแนนพรรค"],
+  [/เลือกตั้ง|รายเขต|election/i, "election/", "เลือกตั้ง"],
+  [/โครงสร้าง|แผนผังกระทรวง|structure/i, "structure.html", "โครงสร้างรัฐไทย"],
+  [/แบบประเมิน|survey/i, "hub/survey.html", "แบบประเมิน"],
+  [/เกี่ยวกับเรา|ผู้จัดทำ|about/i, "hub/about.html", "เกี่ยวกับเรา"],
+  [/หน้าหลัก|หน้าแรก/i, "", "หน้าหลัก"],
+];
+
+// หน้าที่มีจริงบนเว็บ (ตัด .html / index.html / / ท้ายออกแล้ว) — ลิงก์โดเมนเราที่ path ไม่อยู่ในนี้ = แต่งขึ้น
+const SITE_PATHS = new Set([
+  "", "hub", "hub/about", "hub/survey", "hub/video", "structure", "cabinet",
+  "election", "election/parliament", "election/partylist", "election/standings",
+  "election/bangkok", "election/timeline", "election/referendum", "election/committees",
+  "election/sso", "election/credits", "stats", "stats/explore", "stats/bkk-city",
+  "stats/tax-simulator", "stats/tactical-explorer", "solar-atlas",
+]);
+
+// แหล่งข้อมูลที่เว็บอ้างอยู่แล้ว (ผู้ใช้เลือกให้เก็บไว้) — นอกนั้นตัดทิ้งทั้งหมด
+function isSourceHost(host) {
+  return /(^|\.)data\.go\.th$/.test(host) || /(^|\.)worldbank\.org$/.test(host);
+}
+
+function pageFor(s) {
+  let t = String(s || "");
+  try { t = decodeURIComponent(t); } catch {}
+  return SITE_PAGES.find(([re]) => re.test(t)) || null;
+}
+
+// หน้าที่ถูกพูดถึง "หลังสุด" ในข้อความ (ใช้หาว่าลิงก์ลอย ๆ ในบรรทัดนั้นตั้งใจชี้หน้าไหน)
+function lastPageIn(s) {
+  let best = null, at = -1;
+  for (const p of SITE_PAGES) {
+    const re = new RegExp(p[0].source, "gi");
+    let m;
+    while ((m = re.exec(s))) if (m.index >= at) { at = m.index; best = p; }
+  }
+  return best;
+}
+
+const pageLink = (p, base) => `[${p[2]}](${base}${p[1]})`;
+
+// ลิงก์โดเมนเรา: path มีจริงไหม
+function isRealSitePath(u) {
+  let path;
+  let host;
+  try { ({ pathname: path, host } = new URL(u)); } catch { return false; }
+  try { path = decodeURIComponent(path); } catch {}
+  // github.io ต้องมี /ratthai-kaona/ นำหน้า ไม่งั้น 404
+  if (host.endsWith("github.io") && !/^\/ratthai-kaona(\/|$)/.test(path)) return false;
+  path = path.replace(/^\/ratthai-kaona(?=\/|$)/, "").replace(/^\/+/, "")
+    .replace(/(^|\/)index\.html$/, "").replace(/\.html$/, "").replace(/\/+$/, "");
+  return SITE_PATHS.has(path);
+}
+
+// "own" = ลิงก์เว็บเราที่มีจริง · "source" = แหล่งที่เว็บอ้าง · null = แต่งขึ้น/ภายนอก
+function linkKind(u) {
+  const full = /^https?:\/\//i.test(u) ? u : "https://" + u.replace(/^[^@\/]*@/, "");
+  let host;
+  try { host = new URL(full).host.toLowerCase().replace(/^www\./, ""); } catch { return null; }
+  if (/@/.test(u.split("/")[0])) return isSourceHost(host) ? "source" : null; // อีเมล
+  if (SITE_HOSTS.includes(host)) return isRealSitePath(full) ? "own" : null;
+  return isSourceHost(host) ? "source" : null;
+}
+
+const LINK_RE = new RegExp(
+  String.raw`\[([^\]\n]+)\]\(([^)\s]+)\)` + // 1,2 = [ข้อความ](ลิงก์)
+    String.raw`|<?(https?:\/\/[^\s<>()\[\]"'\x60]+)>?` + // 3 = URL เต็ม
+    String.raw`|(?<![\w.@\/-])((?:[\w.%+-]+@)?(?:[a-z0-9-]+\.)+(?:go\.th|or\.th|ac\.th|co\.th|in\.th|mi\.th|net\.th|com|org|net|info|io|app|gov|edu|int|th)(?![\w-])(?:\/[^\s<>()\[\]"'\x60]*)?)`, // 4 = โดเมนเปล่า เช่น mol.go.th
+  "gi"
+);
+
+// เก็บลิงก์เว็บเรา + แหล่งที่เว็บอ้าง · ลิงก์ที่ชื่อเป็นหน้าในเว็บ → ชี้หน้าจริง · นอกนั้นตัดทิ้ง
+function fixLinks(text, base) {
+  if (typeof text !== "string" || !text) return text;
+  const out = text.replace(LINK_RE, (m, label, href, url, dom, offset) => {
+    if (label !== undefined) {
+      const kind = linkKind(href);
+      if (kind === "own") return m;
+      // ชื่อลิงก์เป็นหน้าในเว็บเรา → ชี้หน้านั้น แม้ปลายทางเป็นแหล่งที่เว็บอ้าง ([สถิติข้อมูลรัฐ](https://data.go.th/))
+      const p = pageFor(label) || (kind ? null : pageFor(href));
+      if (kind === "source" && !p) return m;
+      if (p) return `[${label}](${base}${p[1]})`;
+      const plain = fixLinks(label, base); // ข้อความของลิงก์อาจเป็น URL ปลอมอีกชั้น
+      return plain.trim() ? plain : CUT;
+    }
+    let u = url || dom;
+    const tail = (u.match(/[.,;:!?'")\]]+$/) || [""])[0]; // วรรคตอนท้ายไม่ใช่ส่วนของลิงก์
+    u = u.slice(0, u.length - tail.length);
+    if (linkKind(u)) return m;
+    const line = text.slice(text.lastIndexOf("\n", offset) + 1, offset);
+    const p = pageFor(u) || lastPageIn(line);
+    return (p ? pageLink(p, base) : CUT) + tail;
+  });
+  // เก็บกวาดเฉพาะตรงที่ตัดลิงก์ออก (ที่อื่นไม่แตะ — ย่อหน้า/รายการซ้อนต้องคงช่องว่างเดิม)
+  return out
+    .replace(/\(\s*\u0001\s*\)|\[\s*\u0001\s*\]/g, CUT)
+    .replace(/(^|\n)[ \t]*\u0001+[ \t]*/g, "$1")
+    .replace(/[ \t]*\u0001+[ \t]*(?=\n|$)/g, "")
+    .replace(/[ \t]*\u0001+[ \t]*/g, " ");
+}
+const CUT = "\u0001"; // ที่หมายตำแหน่งลิงก์ที่ตัดทิ้ง ระหว่างเก็บกวาด
+
+// ── คำถาม "ใครเป็น <ข้าราชการประจำ>" ── [ข้อมูลอ้างอิง] มีแค่ ครม. ส.ส. ประธานรัฐสภา ไม่มีชื่อคนพวกนี้
+const CIVIL_ROLE =
+  "ปลัด(?:กระทรวง|กรุงเทพมหานคร|สำนักนายกรัฐมนตรี|อำเภอ)?|อธิบดี|ผู้ว่าการ|ผู้ว่า(?:ฯ)?\\s*(?:ธปท|แบงก์ชาติ|ธนาคารแห่งประเทศไทย)" +
+  "|ผู้ว่า(?:ราชการ|ฯ)?\\s*จังหวัด|เลขาธิการ|ผู้บัญชาการ|ผบ\\.\\s*\\S|อัยการสูงสุด|ผู้อำนวยการ|ประธานศาล|ผู้ตรวจการแผ่นดิน|ผู้ว่าการตรวจเงินแผ่นดิน";
+const CIVIL_ROLE_RE = new RegExp(CIVIL_ROLE);
+// ถามหาตัวคน (ไม่ใช่ "ปลัดมีหน้าที่อะไร" หรือ "ใครแต่งตั้งปลัด")
+const WHO_RE =
+  /คนปัจจุบัน|ปัจจุบันคือ|ปัจจุบันเป็น|คือใคร|เป็นใคร|ใครเป็น|ใครคือ|ใครดำรง|ใครนั่ง|ตอนนี้ใคร|ชื่ออะไร|ชื่อว่า|ชื่อจริง|รายชื่อ|ทำเนียบ|คนที่\s*\d/;
+// ถามตำแหน่งที่มีในข้อมูลอ้างอิงมาด้วย → แนบคำเตือนอย่างเดียว ไม่แทนคำตอบทั้งก้อน
+const KNOWN_ROLE_RE = /รัฐมนตรี|นายก|รมว|รมช|รมต|ประธานสภา|ประธานรัฐสภา|ประธานวุฒิสภา|ส\.ส\./;
+
+const OFFICIAL_HINT =
+  "[หมายเหตุระบบ: ข้อมูลอ้างอิงไม่มีชื่อข้าราชการประจำ (ปลัด อธิบดี ผู้ว่าการ ฯลฯ) ห้ามเดาชื่อ " +
+  "รัฐมนตรีไม่ใช่ปลัดหรืออธิบดี ให้ตอบว่าไม่มีข้อมูล]";
+
+function textOf(c) {
+  if (typeof c === "string") return c;
+  if (Array.isArray(c)) return c.map((p) => (p && p.type === "text" ? p.text : "")).join("\n");
+  return "";
+}
+
+function civilRoleQuestion(q) {
+  q = String(q || "").slice(-600); // คำถามจริงอยู่ท้าย (ไฟล์แนบต่อไว้ข้างหน้า/ใน part อื่น)
+  const m = CIVIL_ROLE_RE.exec(q);
+  if (!m || !WHO_RE.test(q)) return null;
+  // ชื่อตำแหน่งเต็มจากคำถาม เช่น "ปลัดกระทรวงการคลัง" (ตัดที่ "คนปัจจุบัน/คือ/ชื่อ/ใคร")
+  const rest = q.slice(m.index);
+  const cut = rest.search(/คนปัจจุบัน|ปัจจุบัน|คนที่|คือ|ชื่อ|เป็นใคร|ใคร|ตอนนี้|[\s?？,]/);
+  const role = (cut > 0 ? rest.slice(0, Math.max(cut, m[0].length)) : rest.slice(0, 40)).trim();
+  return { role, mixed: KNOWN_ROLE_RE.test(q.replace(CIVIL_ROLE_RE, "")) };
+}
+
+function withHint(msg, hint) {
+  if (typeof msg.content === "string") return { ...msg, content: msg.content + "\n\n" + hint };
+  if (Array.isArray(msg.content)) return { ...msg, content: [...msg.content, { type: "text", text: hint }] };
+  return msg;
+}
+
+const stripThink = (s) => String(s || "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+
+// ตาข่าย: ถ้าโมเดลยังตอบชื่อคนแทนที่จะบอกว่าไม่มีข้อมูล → ใช้คำตอบที่เขียนไว้แทนทั้งก้อน
+function officialAnswerIsBad(content) {
+  const ans = stripThink(content);
+  const denies = /ไม่มีข้อมูล|ไม่มีรายชื่อ|ไม่มีชื่อ|ไม่ทราบ|ไม่สามารถ(?:ระบุ|ให้ข้อมูล|ยืนยัน|ตอบ)|ไม่ได้ระบุ/.test(ans.slice(0, 200));
+  // "<ตำแหน่ง> ... คือ นายX" (ไม่นับ "...รัฐมนตรีว่าการคือ นายX" ที่ถูกอยู่แล้ว)
+  const names = new RegExp(
+    "(?:" + CIVIL_ROLE + ")(?:(?!รัฐมนตรี|รมว|รมช|นายก)[^\\n]){0,80}?(?:คือ|ได้แก่|ชื่อ)[\\s:*|]*" +
+      "(?:นาย|นาง|น\\.ส\\.|ดร\\.|พล\\.|พ\\.ต|ศ\\.|รศ\\.|ผศ\\.|ม\\.ร\\.ว\\.)"
+  ).test(ans);
+  return !denies || names;
+}
+
+function officialFallback(role, base) {
+  return (
+    `ขออภัยครับ ข้อมูลอ้างอิงของเว็บนี้ไม่มีรายชื่อ${role}คนปัจจุบัน (มีเฉพาะคณะรัฐมนตรี ส.ส. และประธานรัฐสภา) ` +
+    `จึงไม่ขอเดาชื่อ โปรดตรวจสอบจากเว็บไซต์ทางการของหน่วยงานนั้นโดยตรง\n\n` +
+    `ส่วนรัฐมนตรีที่กำกับดูแลแต่ละกระทรวง ดูได้ที่หน้า [ทำเนียบคณะรัฐมนตรี](${base}cabinet/) ` +
+    `และผังหน่วยงานที่หน้า [โครงสร้างรัฐไทย](${base}structure.html)`
+  );
+}
+
+function cleanReply(content, civil, base) {
+  if (typeof content !== "string") return content;
+  if (civil && !civil.mixed && officialAnswerIsBad(content)) return officialFallback(civil.role, base);
+  return fixLinks(content, base);
 }
 
 // ── rate limit แบบง่ายด้วย Netlify Blobs (best-effort กันการยิงถี่ผิดปกติ) ──
