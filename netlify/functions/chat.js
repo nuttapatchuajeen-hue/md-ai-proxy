@@ -152,6 +152,7 @@ const ALLOWED_ORIGINS = [
   "https://thaigovernmentdata.netlify.app",
   "https://nuttapatchuajeen-hue.github.io",
   "https://ratthai-kaona.netlify.app", // เว็บสำรองบน Netlify
+  "https://benevolent-meringue-dadd46.netlify.app", // เว็บสำรองบน Netlify (ไอดีรอง)
   "https://ratthai-kaona.vercel.app", // เว็บบน Vercel (deploy อัตโนมัติจาก main)
   "http://localhost:3333", // localhost serve.js
   "http://localhost:8888", // ไว้ทดสอบในเครื่อง (จะลบออกก็ได้)
